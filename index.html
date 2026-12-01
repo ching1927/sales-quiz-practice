@@ -1,0 +1,117 @@
+<!DOCTYPE html>
+<html lang="zh-Hant">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>新人題組練習器</title>
+<style>
+:root{--black:#0A0A0A;--blue:#0669EB;--yellow:#D9FF00;--ink:#0A0A0A;--ink2:#4A4F5A;--line:#E3E6EB;--bg:#F4F6F9}
+*{box-sizing:border-box;margin:0;padding:0}
+body{font-family:-apple-system,"Noto Sans TC","PingFang TC","Microsoft JhengHei",sans-serif;background:var(--bg);color:var(--ink);line-height:1.6;min-height:100vh}
+header{background:var(--black);color:#fff;padding:18px 16px;border-bottom:4px solid var(--yellow)}
+.in{max-width:720px;margin:0 auto}
+header h1{font-size:22px;font-weight:800}
+header p{font-size:14px;color:rgba(255,255,255,.75);margin-top:4px}
+main{max-width:720px;margin:0 auto;padding:16px}
+.panel{background:#fff;border-radius:16px;padding:16px;box-shadow:0 2px 10px rgba(0,0,0,.06);margin-bottom:16px}
+.panel h2{font-size:15px;margin-bottom:10px}
+.cats{display:flex;gap:8px;flex-wrap:wrap}
+.cat{flex:1;min-width:90px;border:2px solid var(--line);background:#fff;border-radius:12px;padding:10px 8px;font-size:16px;font-weight:700;cursor:pointer;font-family:inherit;color:var(--ink2)}
+.cat[aria-pressed="true"]{background:var(--blue);border-color:var(--blue);color:#fff}
+.draw{display:block;width:100%;margin-top:14px;border:0;border-radius:14px;padding:16px;font-size:18px;font-weight:800;background:var(--black);color:var(--yellow);cursor:pointer;font-family:inherit}
+.draw:active{transform:scale(.99)}
+.hint{font-size:13px;color:var(--ink2);margin-top:8px;text-align:center}
+.card{display:none}
+.card.show{display:block}
+.top{display:flex;align-items:center;gap:8px;flex-wrap:wrap;margin-bottom:6px}
+.badge{font-size:13px;font-weight:800;padding:3px 12px;border-radius:999px;background:var(--blue);color:#fff}
+.code{font-size:13px;font-weight:700;color:var(--ink2)}
+.card h3{font-size:20px;margin-bottom:10px}
+.focus{background:#FBFFD6;border-left:5px solid var(--yellow);border-radius:8px;padding:10px 12px;margin-bottom:14px;font-size:14px}
+.focus b{display:block;margin-bottom:6px}
+.tag{display:inline-block;background:var(--black);color:var(--yellow);border-radius:999px;padding:2px 11px;font-size:13px;font-weight:700;margin:2px 4px 2px 0}
+.sit{font-size:15px;color:var(--ink2);margin-bottom:14px}
+.step{margin-bottom:14px}
+.step .n{font-size:12px;font-weight:800;color:var(--blue);margin-bottom:4px}
+.bubble{display:inline-block;max-width:92%;background:#EEF3FB;border:1px solid #D5E2F7;border-radius:4px 16px 16px 16px;padding:10px 14px;font-size:16px}
+.tip{font-size:13px;color:var(--ink2);margin-top:6px;border-top:1px dashed var(--line);padding-top:10px}
+footer{text-align:center;font-size:12px;color:var(--ink2);padding:6px 16px 28px}
+</style>
+</head>
+<body>
+<header><div class="in"><h1>新人題組練習器</h1><p>先熟悉考核會遇到哪些狀況。練習題只是模擬，不計分、不留紀錄。</p></div></header>
+<main>
+  <section class="panel">
+    <h2>1. 選想練的分類（可多選）</h2>
+    <div class="cats" id="cats">
+      <button class="cat" type="button" data-c="基礎" aria-pressed="true">基礎</button>
+      <button class="cat" type="button" data-c="進階" aria-pressed="true">進階</button>
+      <button class="cat" type="button" data-c="綜合" aria-pressed="true">綜合</button>
+    </div>
+    <button class="draw" id="draw" type="button">抽一個題組</button>
+    <div class="hint" id="hint"></div>
+  </section>
+
+  <section class="panel card" id="card" aria-live="polite">
+    <div class="top"><span class="badge" id="cCat"></span><span class="code" id="cCode"></span></div>
+    <h3 id="cName"></h3>
+    <div class="focus"><b>這一題在練什麼</b><span id="cFocus"></span></div>
+    <p class="sit" id="cSit"></p>
+    <div id="cSteps"></div>
+    <p class="tip">想像你是客服，客人依序傳來這些訊息。可以在心裡或紙上先想想每一步會怎麼回。</p>
+  </section>
+</main>
+<footer>貳輪嶼客服部 新人練習用題組</footer>
+
+<script src="questions.js"></script>
+<script>
+(function () {
+  var $ = function (id) { return document.getElementById(id); };
+  var SETS = window.PRACTICE_SETS;
+  var seen = {};   // 已抽過的題組代號（只存在這個頁面，重新整理就清空）
+
+  function selectedCats() {
+    var out = [];
+    [].forEach.call(document.querySelectorAll('#cats .cat'), function (b) { if (b.getAttribute('aria-pressed') === 'true') out.push(b.getAttribute('data-c')); });
+    return out;
+  }
+  function esc(s) { var d = document.createElement('div'); d.textContent = s; return d.innerHTML; }
+
+  function draw() {
+    var cats = selectedCats();
+    if (!cats.length) { $('hint').textContent = '請至少選一個分類。'; return; }
+    var pool = SETS.filter(function (s) { return cats.indexOf(s.cat) >= 0; });
+    var fresh = pool.filter(function (s) { return !seen[s.code]; });
+    var note = '';
+    if (!fresh.length) { pool.forEach(function (s) { delete seen[s.code]; }); fresh = pool; note = '這個分類的題組都抽過一輪了，從頭再抽。'; }
+    var pick = fresh[Math.floor(Math.random() * fresh.length)];
+    seen[pick.code] = 1;
+    var left = pool.filter(function (s) { return !seen[s.code]; }).length;
+    $('hint').textContent = note || ('這個分類還有 ' + left + ' 個題組沒抽過。');
+    render(pick);
+  }
+
+  function render(s) {
+    $('cCat').textContent = s.cat;
+    $('cCode').textContent = '題組 ' + s.code;
+    $('cName').textContent = s.name;
+    $('cFocus').innerHTML = s.focus.map(function (f) { return '<span class="tag">' + esc(f) + '</span>'; }).join('');
+    $('cSit').textContent = s.sit;
+    $('cSteps').innerHTML = s.steps.map(function (t, i) {
+      return '<div class="step"><div class="n">第 ' + (i + 1) + ' 步　客人說</div><div class="bubble">' + esc(t) + '</div></div>';
+    }).join('');
+    $('card').classList.add('show');
+    $('card').scrollIntoView({ behavior: 'smooth', block: 'start' });
+    $('draw').textContent = '再抽一個';
+  }
+
+  $('cats').addEventListener('click', function (e) {
+    var b = e.target.closest('.cat'); if (!b) return;
+    b.setAttribute('aria-pressed', b.getAttribute('aria-pressed') === 'true' ? 'false' : 'true');
+    $('hint').textContent = '';
+  });
+  $('draw').addEventListener('click', draw);
+})();
+</script>
+</body>
+</html>
